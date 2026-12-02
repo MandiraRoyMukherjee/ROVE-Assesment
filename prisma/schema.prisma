@@ -1,5 +1,5 @@
 datasource db {
-  provider = "sqlite" // Change to "postgresql" when deploying to Neon or Supabase
+  provider = "postgresql" // Change to "postgresql" when deploying to Neon or Supabase
   url      = env("DATABASE_URL")
 }
 
