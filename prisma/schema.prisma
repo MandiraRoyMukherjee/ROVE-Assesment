@@ -1,6 +1,6 @@
 datasource db {
-  provider = "sqlite"
-  url      = "file:./dev.db"
+  provider = "sqlite" // Change to "postgresql" when deploying to Neon or Supabase
+  url      = env("DATABASE_URL")
 }
 
 generator client {
