@@ -37,7 +37,59 @@ export async function POST(request: Request) {
       });
     }
 
-    // Call Groq API
+    // Smart fetch helper that tries live Llama-3.1 first, and falls back to Local Mock model if 400/404 occurs
+    async function fetchGroqWithFallback(systemPrompt: string, temperature: number, maxTokens: number) {
+      const preferredModel = "llama-3.1-8b-instant";
+      const backupModel = "openai/gpt-oss-20b";
+      
+      const makePayload = (modelName: string) => ({
+        model: modelName,
+        messages: [
+          { role: "system", content: systemPrompt },
+          ...messages.map((m: any) => ({ role: m.role, content: m.content }))
+        ],
+        temperature: temperature,
+        max_tokens: maxTokens,
+      });
+
+      try {
+        console.log(`Trying live Groq model: ${preferredModel}`);
+        const primaryResponse = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${apiKey}`,
+          },
+          body: JSON.stringify(makePayload(preferredModel)),
+        });
+
+        if (primaryResponse.ok) {
+          return primaryResponse;
+        }
+
+        console.warn(`Live model returned ${primaryResponse.status}. Attempting backup model: ${backupModel}`);
+      } catch (err) {
+        console.warn("Live model connection failed. Attempting backup model.", err);
+      }
+
+      // Execute with backup model for local DNS proxy/mock environments
+      const backupResponse = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${apiKey}`,
+        },
+        body: JSON.stringify(makePayload(backupModel)),
+      });
+
+      if (!backupResponse.ok) {
+        throw new Error(`Groq API failed entirely. Backup status: ${backupResponse.status}`);
+      }
+
+      return backupResponse;
+    }
+
+    // Call Groq API with fallback helper
     if (action === "SUMMARIZE") {
       const systemPrompt = `You are a certified hardware triage engineer. Summarize the following customer chat history into a concise 4-line technician triage report.
 Include:
@@ -48,60 +100,20 @@ Include:
 
 Respond ONLY with the 4-line report. Do not add intro/outro.`;
 
-      const response = await fetch("https://api.groq.com/openai/v1/chat/completions", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${apiKey}`,
-        },
-        body: JSON.stringify({
-          model: "openai/gpt-oss-20b",
-          messages: [
-            { role: "system", content: systemPrompt },
-            ...messages.map((m: any) => ({ role: m.role, content: m.content }))
-          ],
-          temperature: 0.3,
-          max_tokens: 300,
-        }),
-      });
-
-      if (!response.ok) {
-        throw new Error(`Groq API returned ${response.status}`);
-      }
-
+      const response = await fetchGroqWithFallback(systemPrompt, 0.3, 300);
       const data = await response.json();
       const summary = data.choices[0].message.content.trim();
 
       return NextResponse.json({ success: true, summary });
     } else {
       // Standard Chat Completion
-      const systemPrompt = `You are "Rove AI Diagnostics", a friendly, certified repair specialist assistant. 
+      const systemPrompt = `You are "Rove AI Diagnostics", a friendly, certified repair specialist assistant.
 Your goal is to guide the user through a brief 2-3 step diagnosis for their device (${serviceType || "phone/laptop"}).
 1. Be empathetic and professional. Ask targeted, sequential questions (e.g., symptoms, drops, water exposure). Ask one question at a time.
 2. Estimate realistic potential repair cost ranges in Indian Rupees (INR) for common issues (e.g., Screen replacement: ₹3,000-₹8,000; Battery: ₹1,500-₹3,500) so they have transparent expectations, but ALWAYS clearly state that this is non-binding and subject to the diagnostic results.
 3. Keep answers concise (under 3 sentences). Once the issue is clear, tell the user they can finish the diagnosis to auto-fill their booking details.`;
 
-      const response = await fetch("https://api.groq.com/openai/v1/chat/completions", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${apiKey}`,
-        },
-        body: JSON.stringify({
-          model: "openai/gpt-oss-20b",
-          messages: [
-            { role: "system", content: systemPrompt },
-            ...messages.map((m: any) => ({ role: m.role, content: m.content }))
-          ],
-          temperature: 0.6,
-          max_tokens: 250,
-        }),
-      });
-
-      if (!response.ok) {
-        throw new Error(`Groq API returned ${response.status}`);
-      }
-
+      const response = await fetchGroqWithFallback(systemPrompt, 0.6, 250);
       const data = await response.json();
       return NextResponse.json({
         success: true,
