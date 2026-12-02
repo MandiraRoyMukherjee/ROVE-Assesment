@@ -55,7 +55,7 @@ Respond ONLY with the 4-line report. Do not add intro/outro.`;
           Authorization: `Bearer ${apiKey}`,
         },
         body: JSON.stringify({
-          model: "llama3-70b-8192",
+          model: "llama-3.1-8b-instant",
           messages: [
             { role: "system", content: systemPrompt },
             ...messages.map((m: any) => ({ role: m.role, content: m.content }))
@@ -88,7 +88,7 @@ Your goal is to guide the user through a brief 2-3 step diagnosis for their devi
           Authorization: `Bearer ${apiKey}`,
         },
         body: JSON.stringify({
-          model: "llama3-70b-8192",
+          model: "llama-3.1-8b-instant",
           messages: [
             { role: "system", content: systemPrompt },
             ...messages.map((m: any) => ({ role: m.role, content: m.content }))
